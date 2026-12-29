@@ -561,6 +561,34 @@ def summarize(loads, findings):
             "per_driver": summarize_drivers(loads)}
 
 
+def render_top_loads(loads, findings):
+    """Rank load IDs by finding count, keeping the first rule at the worst severity."""
+    by_id = {}
+    for load in loads:
+        by_id.setdefault(load["id"], load)
+    counts = {}
+    worst = {}
+    for item in findings:
+        if item.rule == "malformed-row" or item.load not in by_id:
+            continue
+        counts[item.load] = counts.get(item.load, 0) + 1
+        if item.load not in worst or (item.severity == "error"
+                                      and worst[item.load].severity == "warning"):
+            worst[item.load] = item
+    if not counts:
+        return []
+
+    fmt = "%-10s %-16s %-10s %8s  %s"
+    lines = ["", "Loads with most findings:",
+             fmt % ("load id", "driver", "truck", "findings", "worst rule")]
+    for load_id in sorted(counts, key=lambda key: (-counts[key], key))[:5]:
+        load = by_id[load_id]
+        lines.append(fmt % (load_id, load["driver"] or "(unassigned)",
+                            load["truck"] or "-", counts[load_id],
+                            worst[load_id].rule))
+    return lines
+
+
 def render_text(loads, findings, summary):
     """Render the text report."""
     lines = [str(item) for item in findings]
@@ -599,6 +627,7 @@ def render_text(loads, findings, summary):
         lines.append("%-16s %6d %17s %17s %12s"
                      % (row["driver"], row["loads"], first, last,
                         money(row["total_rate"])))
+    lines.extend(render_top_loads(loads, findings))
     if summary["findings"] == 0:
         lines.append("")
         lines.append("All loads clean.")

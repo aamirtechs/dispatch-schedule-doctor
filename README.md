@@ -158,6 +158,12 @@ with load count, first pickup, last delivery, and total
 rate. Loads with no driver are grouped under
 `(unassigned)`.
 
+After the day plan, the text report lists up to five loads
+with findings, ranked by count and then by load ID. Errors
+outrank warnings. For equally severe findings, the first
+rule reported wins. Repeated IDs share a row showing the
+first driver and truck recorded for that ID.
+
 ## Usage
 
 ```bash
@@ -199,6 +205,14 @@ Dan Okafor            4  2026-11-19 14:00  2026-11-22 15:00    $3,300.00
 Erin Moss             3  2026-11-19 08:00  2026-11-22 17:00    $2,850.00
 Frank Hale            3  2026-11-19 07:00  2026-11-21 15:00    $1,850.00
 Grace Kim             1  2026-11-18 10:00  2026-11-18 15:00      $500.00
+
+Loads with most findings:
+load id    driver           truck      findings  worst rule
+S-102      Alice Reed       T-101             2  double-booked-driver
+S-101      Alice Reed       T-101             1  duplicate-load
+S-104      (unassigned)     T-103             1  unassigned-load
+S-105      Carla Diaz       T-103             1  past-pickup
+S-106      Dan Okafor       T-104             1  delivery-before-pickup
 ```
 
 The sample has 26 rows; the malformed row 23 is skipped, so
