@@ -342,6 +342,7 @@ def audit(loads, as_of, min_gap_hours=DEFAULT_MIN_GAP_HOURS,
     # treated as active and checked.
     active = [load for load in loads
               if load["status"] not in ("cancelled", "delivered")]
+    grace = timedelta(hours=float(past_grace_hours))
     for load in loads:
         load_id = load["id"]
         pickup = load["pickup_at"]
@@ -383,9 +384,7 @@ def audit(loads, as_of, min_gap_hours=DEFAULT_MIN_GAP_HOURS,
                 "delivery_at %s is before pickup_at %s"
                 % (fmt_time(delivery), fmt_time(pickup))))
         if pickup is not None and status != "delivered":
-            grace = timedelta(
-                hours=float(past_grace_hours))
-            if pickup < as_of - grace:
+            if as_of - pickup > grace:
                 findings.append(Finding(
                     load_id, "past-pickup", "error",
                     "pickup_at %s is already past the as-of "
@@ -659,10 +658,19 @@ def parse_decimal_arg(text):
     except InvalidOperation:
         raise argparse.ArgumentTypeError(
             "%r is not a valid number" % text)
-    if value < 0:
+    if not value.is_finite() or value < 0:
         raise argparse.ArgumentTypeError(
-            "value must be at least 0")
+            "value must be finite and at least 0")
     return value
+
+
+def parse_past_days(text):
+    """Convert the pickup cutoff in days to hours for audit()."""
+    days = parse_decimal_arg(text)
+    if days > timedelta.max.days:
+        raise argparse.ArgumentTypeError(
+            "value must be at most %d" % timedelta.max.days)
+    return days * 24
 
 
 def build_parser():
@@ -679,12 +687,17 @@ def build_parser():
                         help="a travel gap below this many hours "
                         "between delivery and the next pickup is "
                         "flagged (default: 2)")
-    parser.add_argument("--past-grace-hours",
-                        type=parse_decimal_arg,
-                        default=DEFAULT_PAST_GRACE_HOURS,
-                        help="pickups up to this many hours past "
-                        "the as-of date are tolerated, for a "
-                        "truck already rolling (default: 0)")
+    grace = parser.add_mutually_exclusive_group()
+    grace.add_argument("--past-grace-hours",
+                       type=parse_decimal_arg,
+                       default=DEFAULT_PAST_GRACE_HOURS,
+                       help="pickups up to this many hours past "
+                       "the as-of date are tolerated, for a "
+                       "truck already rolling (default: 0)")
+    grace.add_argument("--past-days", type=parse_past_days,
+                       dest="past_grace_hours", metavar="DAYS",
+                       help="flag pickups more than this many "
+                       "days before the as-of date (default: 0)")
     parser.add_argument("--as-of", default=None,
                         help="date to compare pickup windows "
                         "against, for example 2026-11-18 "
