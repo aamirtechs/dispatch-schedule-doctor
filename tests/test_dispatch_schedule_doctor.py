@@ -692,6 +692,17 @@ class TestSummarize(unittest.TestCase):
 
 
 class TestRender(unittest.TestCase):
+    def test_load_ranking_prefers_errors_and_skips_malformed_rows(self):
+        loads = [make_load(id="B", truck=""), make_load(id="A")]
+        findings = [dsd.Finding("B", "missing-truck", "warning", ""),
+                    dsd.Finding("B", "past-pickup", "error", ""),
+                    dsd.Finding("row 2", "malformed-row", "error", "")]
+        report = dsd.render_text(loads, findings, dsd.summarize(loads, findings))
+        table = report.split("Loads with most findings:\n")[1].splitlines()
+        self.assertEqual(len(table), 2)
+        self.assertEqual(table[1].split(), ["B", "Alice", "Reed", "-", "2",
+                                            "past-pickup"])
+
     def test_text_report_clean(self):
         summary = dsd.summarize([make_load()], [])
         text = dsd.render_text([make_load()], [], summary)
@@ -758,6 +769,23 @@ class TestCli(unittest.TestCase):
         self.assertIn("double-booked loads: 4", out)
         self.assertIn("unassigned loads: 1", out)
         self.assertIn("past pickups: 1", out)
+
+    def test_sample_loads_with_most_findings(self):
+        _, out, _ = run_cli(self.sample, "--as-of", "2026-11-18")
+        plan = out.split("Per-driver day plan:")[1]
+        table = plan.split("Loads with most findings:\n")[1]
+        self.assertEqual([" ".join(line.split()) for line in table.splitlines()], [
+            "load id driver truck findings worst rule",
+            "S-102 Alice Reed T-101 2 double-booked-driver",
+            "S-101 Alice Reed T-101 1 duplicate-load",
+            "S-104 (unassigned) T-103 1 unassigned-load",
+            "S-105 Carla Diaz T-103 1 past-pickup",
+            "S-106 Dan Okafor T-104 1 delivery-before-pickup",
+        ])
+
+    def test_clean_omits_load_ranking(self):
+        _, out, _ = run_cli(self.clean, "--as-of", "2026-11-18")
+        self.assertNotIn("Loads with most findings:", out)
 
     def test_sample_most_double_booked_driver(self):
         code, out, _ = run_cli(self.sample, "--as-of", "2026-11-18")
