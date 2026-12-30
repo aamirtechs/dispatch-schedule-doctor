@@ -853,6 +853,52 @@ class TestCli(unittest.TestCase):
         self.assertIn("findings: 16, errors: 14", out)
         self.assertIn("past pickups: 0", out)
 
+    def test_past_days_only_flags_pickups_older_than_cutoff(self):
+        path = write_csv(
+            "load_id,driver,pickup_at\n"
+            "S-105,Carla Diaz,2026-11-10 08:00\n"
+            "older,Alice Reed,2026-11-14 23:59\n"
+            "exact,Bob Chen,2026-11-15 00:00\n"
+            "recent,Dan Okafor,2026-11-17 00:00\n")
+        self.addCleanup(os.unlink, path)
+        args = (path, "--as-of", "2026-11-18", "--json")
+        code, out, err = run_cli(*args, "--past-days", "3")
+        self.assertEqual(code, 0, err)
+        report = json.loads(out)
+        self.assertEqual(report["past_pickups"], 2)
+        self.assertEqual([(item["load"], item["severity"])
+                          for item in report["findings"]
+                          if item["rule"] == "past-pickup"],
+                         [("S-105", "error"), ("older", "error")])
+        _, out, _ = run_cli(*args)
+        self.assertEqual(json.loads(out)["past_pickups"], 4)
+
+    def test_past_days_matches_grace_hours(self):
+        args = (self.sample, "--as-of", "2026-11-18")
+        self.assertEqual(run_cli(*args, "--past-days", "0"),
+                         run_cli(*args))
+        self.assertEqual(run_cli(*args, "--past-days", "7.75"),
+                         run_cli(*args, "--past-grace-hours", "186"))
+
+    def test_large_past_days_tolerates_all_pickups(self):
+        code, out, err = run_cli(self.sample, "--as-of", "2026-11-18",
+                                 "--past-days", "1000000")
+        self.assertEqual(code, 0, err)
+        self.assertIn("past pickups: 0", out)
+
+    def test_past_days_rejects_invalid_values(self):
+        for value in ("-1", "abc", "NaN", "inf", "1000000000"):
+            with self.subTest(value=value):
+                code, _, err = run_cli(self.sample, "--past-days", value)
+                self.assertEqual(code, 2)
+                self.assertIn("argument --past-days", err)
+
+    def test_past_days_conflicts_with_grace_hours(self):
+        code, _, err = run_cli(self.sample, "--past-days", "3",
+                               "--past-grace-hours", "2")
+        self.assertEqual(code, 2)
+        self.assertIn("--past-grace-hours", err.splitlines()[-1])
+
     def test_json_output_parses(self):
         code, out, _ = run_cli(self.sample, "--as-of", "2026-11-18",
                                "--json")

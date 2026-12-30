@@ -109,9 +109,9 @@ or badly recorded data:
   nobody is booked to run it.
 * `past-pickup`: the pickup window is already past the
   `--as-of` date (default now), so the load should have
-  rolled or been rescheduled. `--past-grace-hours` (default
-  0) tolerates pickups up to that many hours past, for a
-  truck already rolling. Delivered loads are exempt.
+  rolled or been rescheduled. Set a grace period with
+  `--past-days` or `--past-grace-hours`. By default, any
+  past pickup is flagged. Delivered loads are exempt.
 * `delivery-before-pickup`: the delivery time is before
   the pickup time.
 * `home-time-conflict`: the load window overlaps the
@@ -278,6 +278,18 @@ python3 dispatch_schedule_doctor.py examples/schedule.csv --as-of 2026-11-18 --p
 That run leaves 16 findings and 14 errors, with the
 `past-pickup` error for S-105 gone and past pickups at 0.
 
+For a weekly review, use `--past-days 3` to flag only
+pickups more than three days old.
+
+```bash
+python3 dispatch_schedule_doctor.py examples/schedule.csv --as-of 2026-11-18 --past-days 3
+```
+
+S-105 (November 10) still gets a `past-pickup` error. A
+pickup on November 17 or exactly 72 hours before the
+as-of time passes. Each day is 24 hours. Choose either
+`--past-days` or `--past-grace-hours` for a given run.
+
 `--json` emits the summary, the per-driver day plan, and
 the findings as JSON (money amounts as strings, to keep
 the cents exact), and `--out` writes the report to a file.
@@ -287,6 +299,7 @@ the cents exact), and `--out` writes the report to a file.
 | Flag | Meaning |
 | --- | --- |
 | `--min-gap-hours` | A travel gap below this many hours between delivery and the next pickup is flagged (default: 2) |
+| `--past-days` | Flag pickups more than this many days before the as-of time (default 0). Accepts non-negative numbers, including fractions. |
 | `--past-grace-hours` | Pickups up to this many hours past the as-of date are tolerated, for a truck already rolling (default: 0) |
 | `--as-of` | Date to compare pickup windows against, for example 2026-11-18 (default: now) |
 | `--json` | Emit JSON instead of text |
@@ -325,18 +338,18 @@ the cents exact), and `--out` writes the report to a file.
 python3 -m unittest discover -s tests -v
 ```
 
-85 tests, all passing: timestamp, money, and window
+The tests cover timestamp, money, and window
 parsing, header aliases and BOM handling, malformed rows,
 duplicate load ids, invalid and missing timestamps and
 rates, double-booked drivers and trucks, touching windows
 that are not collisions, unassigned loads, past pickups
-and the grace window, delivery before pickup, home time
-and reset conflicts, travel gaps at and under the
+and grace periods in hours or days, delivery before
+pickup, home time and reset conflicts, travel gaps at and under the
 minimum, cancelled and delivered loads skipped from
 scheduling checks, unknown statuses, summary counts and
 rate totals, per-driver day plan tables, text and JSON
-output, and `--check` and `--strict` exit codes. The same
-85 tests pass under pytest.
+output, and `--check` and `--strict` exit codes. The suite
+also runs under pytest.
 
 ## License
 
